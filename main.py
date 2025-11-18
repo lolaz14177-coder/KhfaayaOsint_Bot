@@ -112,7 +112,7 @@ def process_query(chat_id, query, display_text):
     send_text(chat_id, "✅ تم إرسال ملف HTML بالنتائج.")
 
 
-@app.route("/", methods=["POST"])
+@app.route("/webhook", methods=["POST"])
 def webhook():
     data = request.json
 
