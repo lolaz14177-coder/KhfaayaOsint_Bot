@@ -13,23 +13,18 @@ TELEGRAM_SEND_MESSAGE = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 TELEGRAM_SEND_DOCUMENT = f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument"
 
 
-def send_text(chat_id: int, text: str) -> None:
-    """إرسال رسالة نصية للتلقرام"""
-    try:
-        requests.post(
-            TELEGRAM_SEND_MESSAGE,
-            json={
-                "chat_id": chat_id,
-                "text": text,
-            },
-            timeout=15,
-        )
-    except Exception:
-        # ما نرجّع خطأ للتلقرام حتى لو فشل الإرسال
-        pass
+def send_text(chat_id, text):
+    """إرسال رسالة نصية لتليجرام"""
+    requests.post(
+        TELEGRAM_SEND_MESSAGE,
+        json={
+            "chat_id": chat_id,
+            "text": text,
+        },
+    )
 
 
-def search_dehashed(query: str):
+def search_dehashed(query):
     """استعلام DeHashed"""
     url = "https://api.dehashed.com/search"
     headers = {"Accept": "application/json"}
@@ -41,112 +36,127 @@ def search_dehashed(query: str):
             headers=headers,
             params=params,
             auth=(DEHASHED_EMAIL, DEHASHED_API_KEY),
-            timeout=25,
+            timeout=40,
         )
-    except Exception:
-        return None, "خدمة DeHashed ما تستجيب الآن، جرّب بعد شوي."
+    except Exception as e:
+        return None, f"خطأ في الاتصال بـ DeHashed: {e}"
 
-    if resp.status_code == 200:
-        try:
-            return resp.json(), None
-        except Exception:
-            return None, "رد غير مفهوم من DeHashed."
-    elif resp.status_code == 404:
-        return None, "ما فيه تسريبات لهذا المدخل في DeHashed."
-    else:
-        return None, f"مشكلة من DeHashed (كود {resp.status_code})."
+    if resp.status_code != 200:
+        return None, f"خطأ من DeHashed: {resp.status_code} - {resp.text}"
+
+    try:
+        data = resp.json()
+    except Exception as e:
+        return None, f"تعذر قراءة استجابة DeHashed: {e}"
+
+    return data, None
 
 
-def build_html(display_text: str, data: dict) -> str:
+def build_html(title, data):
     """بناء ملف HTML من نتائج DeHashed"""
-    entries = data.get("entries", [])
+    entries = data.get("entries", []) if data else []
 
-    html = """
-<!DOCTYPE html>
+    html = f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="utf-8">
-    <title>نتائج خفايا OSINT</title>
-    <style>
-        body { font-family: Arial, sans-serif; background:#0f172a; color:#e5e7eb; direction:rtl; }
-        h1 { color:#38bdf8; }
-        table { border-collapse: collapse; width:100%; margin-top:20px; }
-        th, td { border:1px solid #1f2937; padding:6px 8px; font-size:13px; }
-        th { background:#111827; }
-        tr:nth-child(even) { background:#020617; }
-        tr:nth-child(odd) { background:#020617; }
-        .meta { margin-top:15px; font-size:14px; }
-        .footer { margin-top:25px; font-size:12px; color:#9ca3af; }
-    </style>
+<meta charset="UTF-8">
+<title>نتائج خفايا OSINT - {title}</title>
+<style>
+  body {{
+    font-family: Arial, sans-serif;
+    background: #0f172a;
+    color: #e5e7eb;
+    direction: rtl;
+  }}
+  h1 {{
+    text-align: center;
+    color: #38bdf8;
+  }}
+  table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+  }}
+  th, td {{
+    border: 1px solid #4b5563;
+    padding: 6px;
+    font-size: 13px;
+  }}
+  th {{
+    background: #111827;
+  }}
+  tr:nth-child(even) {{
+    background: #020617;
+  }}
+  .footer {{
+    margin-top: 20px;
+    font-size: 12px;
+    color: #9ca3af;
+    text-align: center;
+  }}
+</style>
 </head>
 <body>
-"""
-    html += f"<h1>نتائج البحث عن: {display_text}</h1>\n"
-
-    if not entries:
-        html += "<p>لا توجد أي نتائج لهذا البحث.</p>\n</body></html>"
-        return html
-
-    html += """
-<table>
+  <h1>نتائج خفايا للبحث OSINT</h1>
+  <h3>مدخل البحث: {title}</h3>
+  <table>
     <thead>
-        <tr>
-            <th>البريد</th>
-            <th>اسم المستخدم</th>
-            <th>الرقم</th>
-            <th>الاسم</th>
-            <th>العنوان</th>
-            <th>IP</th>
-            <th>قاعدة البيانات</th>
-            <th>كلمة المرور</th>
-            <th>الهاش</th>
-        </tr>
+      <tr>
+        <th>البريد</th>
+        <th>اسم المستخدم</th>
+        <th>الاسم</th>
+        <th>الهاتف</th>
+        <th>عنوان IP</th>
+        <th>كلمة المرور</th>
+        <th>هاش</th>
+        <th>المصدر</th>
+      </tr>
     </thead>
     <tbody>
 """
-
-    for e in entries:
-        html += "<tr>"
-        html += f"<td>{e.get('email', '')}</td>"
-        html += f"<td>{e.get('username', '')}</td>"
-        html += f"<td>{e.get('phone', '')}</td>"
-        html += f"<td>{e.get('name', '')}</td>"
-        html += f"<td>{e.get('address', '')}</td>"
-        html += f"<td>{e.get('ip_address', '')}</td>"
-        html += f"<td>{e.get('database_name', '')}</td>"
-        html += f"<td>{e.get('password', '')}</td>"
-        html += f"<td>{e.get('hashed_password', '')}</td>"
-        html += "</tr>\n"
+    if not entries:
+        html += "<tr><td colspan='8'>لا توجد نتائج لهذا المدخل.</td></tr>\n"
+    else:
+        for e in entries:
+            html += f"""
+      <tr>
+        <td>{e.get('email', '')}</td>
+        <td>{e.get('username', '')}</td>
+        <td>{e.get('name', '')}</td>
+        <td>{e.get('phone', '')}</td>
+        <td>{e.get('ip_address', '')}</td>
+        <td>{e.get('password', '')}</td>
+        <td>{e.get('hashed_password', '')}</td>
+        <td>{e.get('database_name', '')}</td>
+      </tr>
+"""
 
     html += """
     </tbody>
-</table>
-
-<p class="meta">عدد النتائج في هذه الصفحة: """ + str(len(entries)) + """</p>
-
-<div class="footer">
-    <p>جميع الحقوق محفوظة © خفايا.</p>
-    <p>تم إنشاء هذه الأداة بواسطة فريق خفايا.</p>
-</div>
-
+  </table>
+  <div class="footer">
+    <p>جميع الحقوق محفوظة © خفايا</p>
+    <p>تم إنشاء هذه الأداة بواسطة فريق خفايا</p>
+  </div>
 </body>
 </html>
 """
     return html
 
 
-def process_query(chat_id: int, query: str, display_text: str):
-    """تنفيذ البحث + إرسال ملف HTML"""
+def process_query(chat_id, query, display_text):
+    """استدعاء البحث وبناء ملف HTML وإرساله"""
     send_text(chat_id, f"⏳ جاري البحث عن: {display_text} ...")
 
     data, err = search_dehashed(query)
     if err:
         send_text(chat_id, f"❌ {err}")
-        return {"ok": True}
+        return
 
-    if not data or not data.get("entries"):
-        send_text(chat_id, "لم يتم العثور على أي سجلات لهذا المدخل.")
-        return {"ok": True}
+    entries = data.get("entries", []) if data else []
+    if not entries:
+        send_text(chat_id, "❌ ما فيه تسريبات لهذا المدخل في DeHashed.")
+        return
 
     html = build_html(display_text, data)
     filename = f"khfaaya_result_{chat_id}.html"
@@ -154,24 +164,19 @@ def process_query(chat_id: int, query: str, display_text: str):
     with open(filename, "w", encoding="utf-8") as f:
         f.write(html)
 
-    try:
-        with open(filename, "rb") as f:
-            requests.post(
-                TELEGRAM_SEND_DOCUMENT,
-                data={"chat_id": chat_id},
-                files={"document": f},
-                timeout=30,
-            )
-        send_text(chat_id, "✅ تم إرسال ملف HTML بالنتائج.")
-    except Exception:
-        send_text(chat_id, "تم إنشاء النتائج لكن فشل إرسال الملف.")
+    with open(filename, "rb") as f:
+        requests.post(
+            TELEGRAM_SEND_DOCUMENT,
+            data={"chat_id": chat_id},
+            files={"document": f},
+        )
 
-    return {"ok": True}
+    send_text(chat_id, "✅ تم إرسال ملف HTML بالنتائج.")
 
 
 @app.route("/webhook", methods=["POST"])
 def webhook():
-    data = request.json or {}
+    data = request.json
 
     if "message" not in data:
         return {"ok": True}
@@ -179,13 +184,13 @@ def webhook():
     chat_id = data["message"]["chat"]["id"]
     text = data["message"].get("text", "").strip()
 
-    # رسالة البداية
+    # رسالة /start
     if text == "/start":
         msg = (
-            "*أداة خفايا للبحث OSINT*\n\n"
+            "*أداة خفايا للبحث OSINT*🔍\n\n"
             "تقدر تبحث عن:\n"
-            "📱 رقم هاتف (مثال: +9665xxxxxxx)\n"
-            "✉️ بريد إلكتروني\n"
+            "📱 رقم هاتف (مثال: +9665xxxxxxxx)\n"
+            "📧 بريد إلكتروني\n"
             "👤 اسم مستخدم (username)\n"
             "🆔 اسم شخص\n\n"
             "ارسل أي واحد منهم مباشرة وأنا أجيب لك ملف HTML بالنتائج."
@@ -193,35 +198,39 @@ def webhook():
         send_text(chat_id, msg)
         return {"ok": True}
 
-    # رقم هاتف (لازم يبدأ بـ + ورقم دولي)
+    # رقم هاتف: يبدأ بـ + والباقي أرقام (مع تجاهل المسافات)
     if text.startswith("+") and text[1:].replace(" ", "").isdigit():
-        query = f"phone:{text}"
-        return process_query(chat_id, query, text)
+        query = text  # نفس الرقم بدون أي prefix
+        process_query(chat_id, query, text)
+        return {"ok": True}
 
     # بريد إلكتروني
     if "@" in text and "." in text:
-        query = f"email:{text}"
-        return process_query(chat_id, query, text)
+        query = text  # نفس الإيميل
+        process_query(chat_id, query, text)
+        return {"ok": True}
 
-    # اسم مستخدم (username) - بدون مسافات وطوله >= 3
-    if text.isalnum() and len(text) >= 3:
-        query = f"username:{text}"
-        return process_query(chat_id, query, text)
+    # اسم مستخدم (بدون مسافات)
+    if " " not in text and len(text) >= 3:
+        query = text  # نفس اليوزر
+        process_query(chat_id, query, text)
+        return {"ok": True}
 
     # اسم شخص (فيه مسافة)
     if " " in text:
-        query = f"name:\"{text}\""
-        return process_query(chat_id, query, text)
+        query = f"\"{text}\""  # نحطه بين علامتي اقتباس
+        process_query(chat_id, query, text)
+        return {"ok": True}
 
-    # مدخل غير مفهوم
+    # لو المدخل غير مفهوم
     send_text(
         chat_id,
-        "🚫 ما فهمت المدخل.\n"
-        "ارسل رقم دولي يبدأ بـ + ، أو بريد إلكتروني، أو اسم مستخدم، أو اسم شخص كامل.",
+        "⚠️ ما فهمت المدخل.\n"
+        "أرسل رقم هاتف بصيغة دولية، أو إيميل، أو اسم مستخدم بدون مسافات، أو اسم شخص.",
     )
     return {"ok": True}
 
 
-@app.route("/")
-def index():
-    return "Khfaaya OSINT bot is running."
+if __name__ == "__main__":
+    # للتجربة المحلية
+    app.run(host="0.0.0.0", port=8000)
